@@ -71,7 +71,11 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
         }
         composable(DiaryRoutes.ADD_ENTRY) {
             AddEntryScreen(
-                onBackClick = { navController.popBackStack() }
+                onBackClick = { navController.popBackStack() },
+                onSaveClick = { movieTitle ->
+                    diaryViewModel.addEntry(movieTitle)
+                    navController.popBackStack()
+                }
             )
         }
     }
@@ -136,7 +140,10 @@ fun DiaryScreen(
 }
 
 @Composable
-fun AddEntryScreen(onBackClick: () -> Unit) {
+fun AddEntryScreen(
+    onBackClick: () -> Unit,
+    onSaveClick: (String) -> Unit
+) {
     val movieTitle = remember { mutableStateOf("") }
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -158,6 +165,12 @@ fun AddEntryScreen(onBackClick: () -> Unit) {
                 label = { Text("Název filmu") },
                 singleLine = true
             )
+            Button(
+                onClick = { onSaveClick(movieTitle.value) },
+                enabled = movieTitle.value.isNotBlank()
+            ) {
+                Text("Uložit záznam")
+            }
             Button(onClick = onBackClick) {
                 Text("Zpět do deníku")
             }
