@@ -34,6 +34,9 @@ import androidx.navigation.compose.rememberNavController
 import cz.utb.filmovydenik.data.DiaryEntry
 import cz.utb.filmovydenik.ui.theme.FilmovyDenikTheme
 import cz.utb.filmovydenik.viewmodel.DiaryViewModel
+import java.time.format.DateTimeFormatter
+
+private val diaryDateFormatter = DateTimeFormatter.ofPattern("d. M. yyyy")
 
 private object DiaryRoutes {
     const val DIARY = "diary"
@@ -126,11 +129,19 @@ fun DiaryScreen(
                 ) {
                     items(items = entries, key = { entry -> entry.id }) { entry ->
                         Card(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = entry.title,
+                            Column(
                                 modifier = Modifier.padding(16.dp),
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = entry.title,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Zhlédnuto ${entry.watchedOn.format(diaryDateFormatter)}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
                 }
