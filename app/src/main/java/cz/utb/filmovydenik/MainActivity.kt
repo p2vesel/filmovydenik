@@ -16,10 +16,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -134,6 +137,8 @@ fun DiaryScreen(
 
 @Composable
 fun AddEntryScreen(onBackClick: () -> Unit) {
+    val movieTitle = remember { mutableStateOf("") }
+
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
             modifier = Modifier
@@ -146,6 +151,12 @@ fun AddEntryScreen(onBackClick: () -> Unit) {
             Text(
                 text = "Nový záznam",
                 style = MaterialTheme.typography.headlineMedium
+            )
+            OutlinedTextField(
+                value = movieTitle.value,
+                onValueChange = { movieTitle.value = it },
+                label = { Text("Název filmu") },
+                singleLine = true
             )
             Button(onClick = onBackClick) {
                 Text("Zpět do deníku")
