@@ -14,11 +14,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +39,9 @@ import androidx.navigation.compose.rememberNavController
 import cz.utb.filmovydenik.data.DiaryEntry
 import cz.utb.filmovydenik.ui.theme.FilmovyDenikTheme
 import cz.utb.filmovydenik.viewmodel.DiaryViewModel
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private val diaryDateFormatter = DateTimeFormatter.ofPattern("d. M. yyyy")
@@ -75,8 +83,8 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
         composable(DiaryRoutes.ADD_ENTRY) {
             AddEntryScreen(
                 onBackClick = { navController.popBackStack() },
-                onSaveClick = { movieTitle ->
-                    diaryViewModel.addEntry(movieTitle)
+                onSaveClick = { movieTitle, watchedOn ->
+                    diaryViewModel.addEntry(movieTitle, watchedOn)
                     navController.popBackStack()
                 }
             )
@@ -151,11 +159,14 @@ fun DiaryScreen(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun AddEntryScreen(
     onBackClick: () -> Unit,
-    onSaveClick: (String) -> Unit
+    onSaveClick: (String, LocalDate) -> Unit
 ) {
     val movieTitle = remember { mutableStateOf("") }
+    val watchedOn = remember { mutableStateOf(LocalDate.now()) }
+    val showDatePicker = remember { mutableStateOf(false) }
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
@@ -176,8 +187,11 @@ fun AddEntryScreen(
                 label = { Text("Název filmu") },
                 singleLine = true
             )
+            Button(onClick = { showDatePicker.value = true }) {
+                Text("Datum zhlédnutí: ${watchedOn.value.format(diaryDateFormatter)}")
+            }
             Button(
-                onClick = { onSaveClick(movieTitle.value) },
+                onClick = { onSaveClick(movieTitle.value, watchedOn.value) },
                 enabled = movieTitle.value.isNotBlank()
             ) {
                 Text("Uložit záznam")
@@ -185,6 +199,40 @@ fun AddEntryScreen(
             Button(onClick = onBackClick) {
                 Text("Zpět do deníku")
             }
+        }
+    }
+
+    if (showDatePicker.value) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = watchedOn.value
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli()
+        )
+
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker.value = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { selectedDateMillis ->
+                            watchedOn.value = Instant.ofEpochMilli(selectedDateMillis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                        }
+                        showDatePicker.value = false
+                    }
+                ) {
+                    Text("Potvrdit")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker.value = false }) {
+                    Text("Zrušit")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }
