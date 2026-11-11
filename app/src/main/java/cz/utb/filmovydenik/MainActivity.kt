@@ -37,8 +37,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import cz.utb.filmovydenik.data.DiaryEntry
+import cz.utb.filmovydenik.data.RoomDiaryRepository
+import cz.utb.filmovydenik.data.local.DiaryDatabase
 import cz.utb.filmovydenik.ui.theme.FilmovyDenikTheme
 import cz.utb.filmovydenik.viewmodel.DiaryViewModel
+import cz.utb.filmovydenik.viewmodel.DiaryViewModelFactory
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -55,7 +58,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val diaryViewModel = ViewModelProvider(this)[DiaryViewModel::class.java]
+        val diaryEntryDao = DiaryDatabase.getInstance(applicationContext).diaryEntryDao()
+        val diaryRepository = RoomDiaryRepository(diaryEntryDao)
+        val diaryViewModel = ViewModelProvider(
+            this,
+            DiaryViewModelFactory(diaryRepository)
+        )[DiaryViewModel::class.java]
 
         setContent {
             FilmovyDenikTheme {

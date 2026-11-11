@@ -1,23 +1,35 @@
 package cz.utb.filmovydenik.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import cz.utb.filmovydenik.data.DiaryEntry
 import cz.utb.filmovydenik.data.DiaryRepository
-import cz.utb.filmovydenik.data.InMemoryDiaryRepository
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.time.LocalDate
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
-class DiaryViewModel : ViewModel() {
-    private val repository: DiaryRepository = InMemoryDiaryRepository()
-
-    private val _entries = MutableStateFlow(repository.getEntries())
-    val entries = _entries.asStateFlow()
+class DiaryViewModel(
+    private val repository: DiaryRepository
+) : ViewModel() {
+    val entries: StateFlow<List<DiaryEntry>> = repository.observeEntries().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
 
     fun addEntry(movieTitle: String, watchedOn: LocalDate) {
         val trimmedTitle = movieTitle.trim()
         if (trimmedTitle.isEmpty()) return
 
-        repository.addEntry(trimmedTitle, watchedOn)
-        _entries.value = repository.getEntries()
+        viewModelScope.launch {
+            repository.addEntry(
+                DiaryEntry(
+                    title = trimmedTitle,
+                    watchedOn = watchedOn
+                )
+            )
+        }
     }
 }

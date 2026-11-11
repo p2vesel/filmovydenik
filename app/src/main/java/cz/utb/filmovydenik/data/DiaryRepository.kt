@@ -1,19 +1,9 @@
 package cz.utb.filmovydenik.data
 
-import java.time.LocalDate
+import kotlinx.coroutines.flow.Flow
 
 interface DiaryRepository {
-    fun getEntries(): List<DiaryEntry>
+    fun observeEntries(): Flow<List<DiaryEntry>>
 
-    fun addEntry(movieTitle: String, watchedOn: LocalDate)
-}
-
-class InMemoryDiaryRepository : DiaryRepository {
-    private val entries = mutableListOf<DiaryEntry>()
-
-    override fun getEntries(): List<DiaryEntry> = entries.toList()
-
-    override fun addEntry(movieTitle: String, watchedOn: LocalDate) {
-        entries.add(DiaryEntry(title = movieTitle.trim(), watchedOn = watchedOn))
-    }
+    suspend fun addEntry(entry: DiaryEntry)
 }
