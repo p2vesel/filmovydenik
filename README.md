@@ -1,10 +1,20 @@
 # Filmový deník
 
-Android aplikace pro vedení záznamů o zhlédnutých filmech.
+Jednoduchá Android aplikace pro evidenci zhlédnutých filmů.
 
 ## Funkcionalita
 
-Aplikace bude umožňovat zapisovat zhlédnuté filmy, zaznamenat místo sledování pomocí GPS a načítat informace o filmech z TMDB API.
+- Přidání filmu s názvem a datem zhlédnutí.
+- Přehled uložených záznamů.
+- Záznamy se ukládají lokálně a zůstanou dostupné i po opětovném spuštění aplikace.
+
+## Použité technologie
+
+- Kotlin
+- Jetpack Compose a Material 3
+- Navigation Compose
+- ViewModel a Repository
+- Room pro lokální ukládání dat
 
 ## Spuštění
 
