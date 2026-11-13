@@ -7,5 +7,7 @@ import androidx.room.PrimaryKey
 data class DiaryEntryEntity(
     @PrimaryKey val id: String,
     val title: String,
-    val watchedOn: String
+    val watchedOn: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )

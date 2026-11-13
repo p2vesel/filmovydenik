@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [DiaryEntryEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class DiaryDatabase : RoomDatabase() {
@@ -23,9 +25,19 @@ abstract class DiaryDatabase : RoomDatabase() {
                     context.applicationContext,
                     DiaryDatabase::class.java,
                     "film_diary_database"
-                ).build().also { database ->
-                    instance = database
-                }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { database ->
+                        instance = database
+                    }
+            }
+        }
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE diary_entries ADD COLUMN latitude REAL")
+                database.execSQL("ALTER TABLE diary_entries ADD COLUMN longitude REAL")
             }
         }
     }
