@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import cz.utb.filmovydenik.data.DiaryEntry
 import cz.utb.filmovydenik.data.DiaryRepository
 import cz.utb.filmovydenik.data.location.CurrentLocationProvider
+import cz.utb.filmovydenik.data.remote.TmdbMovie
+import cz.utb.filmovydenik.data.remote.TmdbMovieRepository
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -17,12 +19,17 @@ import kotlinx.coroutines.launch
 
 class DiaryViewModel(
     private val repository: DiaryRepository,
-    private val currentLocationProvider: CurrentLocationProvider
+    private val currentLocationProvider: CurrentLocationProvider,
+    private val tmdbMovieRepository: TmdbMovieRepository
 ) : ViewModel() {
     private val _locationState = MutableStateFlow<LocationCaptureState>(LocationCaptureState.Idle)
     val locationState: StateFlow<LocationCaptureState> = _locationState.asStateFlow()
 
     private var locationJob: Job? = null
+    private val _tmdbSearchState = MutableStateFlow<TmdbSearchState>(TmdbSearchState.Idle)
+    val tmdbSearchState: StateFlow<TmdbSearchState> = _tmdbSearchState.asStateFlow()
+
+    private var tmdbSearchJob: Job? = null
 
     val entries: StateFlow<List<DiaryEntry>> = repository.observeEntries().stateIn(
         scope = viewModelScope,
@@ -60,6 +67,41 @@ class DiaryViewModel(
         _locationState.value = LocationCaptureState.Idle
     }
 
+    fun searchTmdbMovies(query: String) {
+        val searchQuery = query.trim()
+        if (searchQuery.isEmpty()) {
+            clearTmdbSearch()
+            return
+        }
+        if (!tmdbMovieRepository.isConfigured) {
+            _tmdbSearchState.value = TmdbSearchState.MissingToken
+            return
+        }
+
+        tmdbSearchJob?.cancel()
+        _tmdbSearchState.value = TmdbSearchState.Loading
+        tmdbSearchJob = viewModelScope.launch {
+            _tmdbSearchState.value = try {
+                val movies = tmdbMovieRepository.searchMovies(searchQuery)
+                if (movies.isEmpty()) {
+                    TmdbSearchState.Empty
+                } else {
+                    TmdbSearchState.Results(movies)
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                TmdbSearchState.Failure
+            }
+        }
+    }
+
+    fun clearTmdbSearch() {
+        tmdbSearchJob?.cancel()
+        tmdbSearchJob = null
+        _tmdbSearchState.value = TmdbSearchState.Idle
+    }
+
     fun addEntry(
         movieTitle: String,
         watchedOn: LocalDate,
@@ -70,6 +112,7 @@ class DiaryViewModel(
         if (trimmedTitle.isEmpty()) return
 
         clearLocation()
+        clearTmdbSearch()
         viewModelScope.launch {
             repository.addEntry(
                 DiaryEntry(
@@ -90,4 +133,13 @@ sealed interface LocationCaptureState {
     data object PermissionDenied : LocationCaptureState
     data object Unavailable : LocationCaptureState
     data object Error : LocationCaptureState
+}
+
+sealed interface TmdbSearchState {
+    data object Idle : TmdbSearchState
+    data object Loading : TmdbSearchState
+    data class Results(val movies: List<TmdbMovie>) : TmdbSearchState
+    data object Empty : TmdbSearchState
+    data object MissingToken : TmdbSearchState
+    data object Failure : TmdbSearchState
 }
