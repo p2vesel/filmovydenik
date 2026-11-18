@@ -8,14 +8,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
@@ -35,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -46,10 +53,12 @@ import cz.utb.filmovydenik.data.DiaryEntry
 import cz.utb.filmovydenik.data.RoomDiaryRepository
 import cz.utb.filmovydenik.data.local.DiaryDatabase
 import cz.utb.filmovydenik.data.location.CurrentLocationProvider
+import cz.utb.filmovydenik.data.remote.TmdbMovieRepository
 import cz.utb.filmovydenik.ui.theme.FilmovyDenikTheme
 import cz.utb.filmovydenik.viewmodel.DiaryViewModel
 import cz.utb.filmovydenik.viewmodel.DiaryViewModelFactory
 import cz.utb.filmovydenik.viewmodel.LocationCaptureState
+import cz.utb.filmovydenik.viewmodel.TmdbSearchState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -69,9 +78,10 @@ class MainActivity : ComponentActivity() {
         val diaryEntryDao = DiaryDatabase.getInstance(applicationContext).diaryEntryDao()
         val diaryRepository = RoomDiaryRepository(diaryEntryDao)
         val currentLocationProvider = CurrentLocationProvider(applicationContext)
+        val tmdbMovieRepository = TmdbMovieRepository(BuildConfig.TMDB_ACCESS_TOKEN)
         val diaryViewModel = ViewModelProvider(
             this,
-            DiaryViewModelFactory(diaryRepository, currentLocationProvider)
+            DiaryViewModelFactory(diaryRepository, currentLocationProvider, tmdbMovieRepository)
         )[DiaryViewModel::class.java]
 
         setContent {
@@ -87,6 +97,7 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
     val navController = rememberNavController()
     val entries = diaryViewModel.entries.collectAsState().value
     val locationState = diaryViewModel.locationState.collectAsState().value
+    val tmdbSearchState = diaryViewModel.tmdbSearchState.collectAsState().value
 
     NavHost(
         navController = navController,
@@ -97,6 +108,7 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
                 entries = entries,
                 onAddClick = {
                     diaryViewModel.clearLocation()
+                    diaryViewModel.clearTmdbSearch()
                     navController.navigate(DiaryRoutes.ADD_ENTRY)
                 }
             )
@@ -104,10 +116,14 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
         composable(DiaryRoutes.ADD_ENTRY) {
             AddEntryScreen(
                 locationState = locationState,
+                tmdbSearchState = tmdbSearchState,
+                onSearchMovies = { query -> diaryViewModel.searchTmdbMovies(query) },
+                onMovieSelected = { diaryViewModel.clearTmdbSearch() },
                 onLocationClick = { diaryViewModel.requestCurrentLocation() },
                 onLocationPermissionDenied = { diaryViewModel.locationPermissionDenied() },
                 onBackClick = {
                     diaryViewModel.clearLocation()
+                    diaryViewModel.clearTmdbSearch()
                     navController.popBackStack()
                 },
                 onSaveClick = { movieTitle, watchedOn, latitude, longitude ->
@@ -125,6 +141,9 @@ fun DiaryScreen(
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val showAboutDialog = remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         floatingActionButton = {
@@ -151,6 +170,9 @@ fun DiaryScreen(
                 text = "Filmový deník",
                 style = MaterialTheme.typography.headlineMedium
             )
+            TextButton(onClick = { showAboutDialog.value = true }) {
+                Text("O aplikaci")
+            }
 
             if (entries.isEmpty()) {
                 Text(text = "Zatím tu nejsou žádné záznamy.")
@@ -190,18 +212,58 @@ fun DiaryScreen(
             }
         }
     }
+
+    if (showAboutDialog.value) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog.value = false },
+            title = { Text("O aplikaci") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Image(
+                        painter = painterResource(id = R.drawable.tmdb_logo),
+                        contentDescription = "Logo TMDB",
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(width = 72.dp, height = 52.dp)
+                    )
+                    Text("Vyhledávání filmů používá API služby TMDB.")
+                    Text(
+                        "Tato aplikace využívá API TMDB. TMDB ji neschválila ani necertifikovala."
+                    )
+                    Text(
+                        text = "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog.value = false }) {
+                    Text("Zavřít")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { uriHandler.openUri("https://www.themoviedb.org") }) {
+                    Text("Web TMDB")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun AddEntryScreen(
     locationState: LocationCaptureState,
+    tmdbSearchState: TmdbSearchState,
+    onSearchMovies: (String) -> Unit,
+    onMovieSelected: () -> Unit,
     onLocationClick: () -> Unit,
     onLocationPermissionDenied: () -> Unit,
     onBackClick: () -> Unit,
     onSaveClick: (String, LocalDate, Double?, Double?) -> Unit
 ) {
     val movieTitle = remember { mutableStateOf("") }
+    val movieSearchQuery = remember { mutableStateOf("") }
     val watchedOn = remember { mutableStateOf(LocalDate.now()) }
     val showDatePicker = remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -245,14 +307,57 @@ fun AddEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(24.dp),
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = "Nový záznam",
                 style = MaterialTheme.typography.headlineMedium
             )
+            OutlinedTextField(
+                value = movieSearchQuery.value,
+                onValueChange = { movieSearchQuery.value = it },
+                label = { Text("Hledat film v TMDB") },
+                singleLine = true
+            )
+            Button(
+                onClick = { onSearchMovies(movieSearchQuery.value) },
+                enabled = movieSearchQuery.value.isNotBlank() &&
+                    tmdbSearchState !is TmdbSearchState.Loading
+            ) {
+                Text("Hledat film")
+            }
+            when (val state = tmdbSearchState) {
+                TmdbSearchState.Idle -> Unit
+                TmdbSearchState.Loading -> Text("Hledám filmy…")
+                is TmdbSearchState.Results -> Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    state.movies.forEach { movie ->
+                        TextButton(
+                            onClick = {
+                                movieTitle.value = movie.title
+                                movieSearchQuery.value = ""
+                                onMovieSelected()
+                            }
+                        ) {
+                            Text(
+                                movie.releaseYear?.let { "${movie.title} ($it)" }
+                                    ?: movie.title
+                            )
+                        }
+                    }
+                }
+                TmdbSearchState.Empty -> Text("Žádné filmy jsem nenašel. Zkus jiný název.")
+                TmdbSearchState.MissingToken -> Text(
+                    "Doplň TMDB_ACCESS_TOKEN do local.properties a synchronizuj Gradle."
+                )
+                TmdbSearchState.Failure -> Text(
+                    "Vyhledávání se nezdařilo. Zkontroluj připojení a zkus to znovu."
+                )
+            }
             OutlinedTextField(
                 value = movieTitle.value,
                 onValueChange = { movieTitle.value = it },
