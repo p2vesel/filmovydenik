@@ -15,7 +15,9 @@ class RoomDiaryRepository(
                 DiaryEntry(
                     id = entry.id,
                     title = entry.title,
-                    watchedOn = LocalDate.parse(entry.watchedOn)
+                    watchedOn = LocalDate.parse(entry.watchedOn),
+                    latitude = entry.latitude,
+                    longitude = entry.longitude
                 )
             }
         }
@@ -26,7 +28,9 @@ class RoomDiaryRepository(
             DiaryEntryEntity(
                 id = entry.id,
                 title = entry.title,
-                watchedOn = entry.watchedOn.toString()
+                watchedOn = entry.watchedOn.toString(),
+                latitude = entry.latitude,
+                longitude = entry.longitude
             )
         )
     }
