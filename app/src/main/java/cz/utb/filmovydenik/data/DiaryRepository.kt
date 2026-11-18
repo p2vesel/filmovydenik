@@ -6,4 +6,6 @@ interface DiaryRepository {
     fun observeEntries(): Flow<List<DiaryEntry>>
 
     suspend fun addEntry(entry: DiaryEntry)
+
+    suspend fun deleteEntry(id: String)
 }

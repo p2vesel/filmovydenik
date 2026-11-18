@@ -13,4 +13,7 @@ interface DiaryEntryDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entry: DiaryEntryEntity)
+
+    @Query("DELETE FROM diary_entries WHERE id = :entryId")
+    suspend fun deleteById(entryId: String)
 }

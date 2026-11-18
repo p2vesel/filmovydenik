@@ -34,4 +34,8 @@ class RoomDiaryRepository(
             )
         )
     }
+
+    override suspend fun deleteEntry(id: String) {
+        diaryEntryDao.deleteById(id)
+    }
 }
