@@ -1,9 +1,13 @@
 package cz.utb.filmovydenik
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,8 +34,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -39,9 +45,11 @@ import androidx.navigation.compose.rememberNavController
 import cz.utb.filmovydenik.data.DiaryEntry
 import cz.utb.filmovydenik.data.RoomDiaryRepository
 import cz.utb.filmovydenik.data.local.DiaryDatabase
+import cz.utb.filmovydenik.data.location.CurrentLocationProvider
 import cz.utb.filmovydenik.ui.theme.FilmovyDenikTheme
 import cz.utb.filmovydenik.viewmodel.DiaryViewModel
 import cz.utb.filmovydenik.viewmodel.DiaryViewModelFactory
+import cz.utb.filmovydenik.viewmodel.LocationCaptureState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -60,9 +68,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val diaryEntryDao = DiaryDatabase.getInstance(applicationContext).diaryEntryDao()
         val diaryRepository = RoomDiaryRepository(diaryEntryDao)
+        val currentLocationProvider = CurrentLocationProvider(applicationContext)
         val diaryViewModel = ViewModelProvider(
             this,
-            DiaryViewModelFactory(diaryRepository)
+            DiaryViewModelFactory(diaryRepository, currentLocationProvider)
         )[DiaryViewModel::class.java]
 
         setContent {
@@ -77,6 +86,7 @@ class MainActivity : ComponentActivity() {
 fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
     val navController = rememberNavController()
     val entries = diaryViewModel.entries.collectAsState().value
+    val locationState = diaryViewModel.locationState.collectAsState().value
 
     NavHost(
         navController = navController,
@@ -85,14 +95,23 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
         composable(DiaryRoutes.DIARY) {
             DiaryScreen(
                 entries = entries,
-                onAddClick = { navController.navigate(DiaryRoutes.ADD_ENTRY) }
+                onAddClick = {
+                    diaryViewModel.clearLocation()
+                    navController.navigate(DiaryRoutes.ADD_ENTRY)
+                }
             )
         }
         composable(DiaryRoutes.ADD_ENTRY) {
             AddEntryScreen(
-                onBackClick = { navController.popBackStack() },
-                onSaveClick = { movieTitle, watchedOn ->
-                    diaryViewModel.addEntry(movieTitle, watchedOn)
+                locationState = locationState,
+                onLocationClick = { diaryViewModel.requestCurrentLocation() },
+                onLocationPermissionDenied = { diaryViewModel.locationPermissionDenied() },
+                onBackClick = {
+                    diaryViewModel.clearLocation()
+                    navController.popBackStack()
+                },
+                onSaveClick = { movieTitle, watchedOn, latitude, longitude ->
+                    diaryViewModel.addEntry(movieTitle, watchedOn, latitude, longitude)
                     navController.popBackStack()
                 }
             )
@@ -169,12 +188,50 @@ fun DiaryScreen(
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun AddEntryScreen(
+    locationState: LocationCaptureState,
+    onLocationClick: () -> Unit,
+    onLocationPermissionDenied: () -> Unit,
     onBackClick: () -> Unit,
-    onSaveClick: (String, LocalDate) -> Unit
+    onSaveClick: (String, LocalDate, Double?, Double?) -> Unit
 ) {
     val movieTitle = remember { mutableStateOf("") }
     val watchedOn = remember { mutableStateOf(LocalDate.now()) }
     val showDatePicker = remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (
+            permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            onLocationClick()
+        } else {
+            onLocationPermissionDenied()
+        }
+    }
+
+    val requestLocation = {
+        val hasFineLocationPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarseLocationPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasFineLocationPermission || hasCoarseLocationPermission) {
+            onLocationClick()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
@@ -183,7 +240,7 @@ fun AddEntryScreen(
                 .padding(innerPadding)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
         ) {
             Text(
                 text = "Nový záznam",
@@ -199,7 +256,44 @@ fun AddEntryScreen(
                 Text("Datum zhlédnutí: ${watchedOn.value.format(diaryDateFormatter)}")
             }
             Button(
-                onClick = { onSaveClick(movieTitle.value, watchedOn.value) },
+                onClick = requestLocation,
+                enabled = locationState !is LocationCaptureState.Loading
+            ) {
+                Text(
+                    if (locationState is LocationCaptureState.Ready) {
+                        "Načíst polohu znovu"
+                    } else {
+                        "Přidat aktuální polohu"
+                    }
+                )
+            }
+            when (val state = locationState) {
+                LocationCaptureState.Idle -> Unit
+                LocationCaptureState.Loading -> Text("Zjišťuji aktuální polohu…")
+                is LocationCaptureState.Ready -> Text(
+                    text = "Uloží se poloha: ${formatCoordinate(state.latitude)}, " +
+                        formatCoordinate(state.longitude)
+                )
+                LocationCaptureState.PermissionDenied -> Text(
+                    "Přístup k poloze nebyl povolen. Záznam můžeš uložit i bez ní."
+                )
+                LocationCaptureState.Unavailable -> Text(
+                    "Poloha není dostupná. Zkus to znovu nebo záznam ulož bez ní."
+                )
+                LocationCaptureState.Error -> Text(
+                    "Polohu se nepodařilo načíst. Zkus to znovu nebo pokračuj bez ní."
+                )
+            }
+            Button(
+                onClick = {
+                    val location = locationState as? LocationCaptureState.Ready
+                    onSaveClick(
+                        movieTitle.value,
+                        watchedOn.value,
+                        location?.latitude,
+                        location?.longitude
+                    )
+                },
                 enabled = movieTitle.value.isNotBlank()
             ) {
                 Text("Uložit záznam")
@@ -244,6 +338,9 @@ fun AddEntryScreen(
         }
     }
 }
+
+private fun formatCoordinate(value: Double): String =
+    String.format(java.util.Locale.US, "%.5f°", value)
 
 @Preview(showBackground = true)
 @Composable
