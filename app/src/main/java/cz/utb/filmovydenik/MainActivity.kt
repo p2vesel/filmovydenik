@@ -176,6 +176,13 @@ fun DiaryScreen(
                                     text = "Zhlédnuto ${entry.watchedOn.format(diaryDateFormatter)}",
                                     style = MaterialTheme.typography.bodySmall
                                 )
+                                if (entry.latitude != null && entry.longitude != null) {
+                                    Text(
+                                        text = "Poloha: ${formatCoordinate(entry.latitude)}, " +
+                                            formatCoordinate(entry.longitude),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
                             }
                         }
                     }
