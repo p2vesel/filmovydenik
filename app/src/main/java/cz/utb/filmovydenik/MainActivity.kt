@@ -8,16 +8,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
@@ -37,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -136,6 +141,9 @@ fun DiaryScreen(
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val showAboutDialog = remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         floatingActionButton = {
@@ -162,6 +170,9 @@ fun DiaryScreen(
                 text = "Filmový deník",
                 style = MaterialTheme.typography.headlineMedium
             )
+            TextButton(onClick = { showAboutDialog.value = true }) {
+                Text("O aplikaci")
+            }
 
             if (entries.isEmpty()) {
                 Text(text = "Zatím tu nejsou žádné záznamy.")
@@ -200,6 +211,42 @@ fun DiaryScreen(
                 }
             }
         }
+    }
+
+    if (showAboutDialog.value) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog.value = false },
+            title = { Text("O aplikaci") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Image(
+                        painter = painterResource(id = R.drawable.tmdb_logo),
+                        contentDescription = "Logo TMDB",
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(width = 72.dp, height = 52.dp)
+                    )
+                    Text("Vyhledávání filmů používá API služby TMDB.")
+                    Text(
+                        "Tato aplikace využívá API TMDB. TMDB ji neschválila ani necertifikovala."
+                    )
+                    Text(
+                        text = "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog.value = false }) {
+                    Text("Zavřít")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { uriHandler.openUri("https://www.themoviedb.org") }) {
+                    Text("Web TMDB")
+                }
+            }
+        )
     }
 }
 
