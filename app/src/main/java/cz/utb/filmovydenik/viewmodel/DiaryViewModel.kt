@@ -124,6 +124,12 @@ class DiaryViewModel(
             )
         }
     }
+
+    fun deleteEntry(entryId: String) {
+        viewModelScope.launch {
+            repository.deleteEntry(entryId)
+        }
+    }
 }
 
 sealed interface LocationCaptureState {
