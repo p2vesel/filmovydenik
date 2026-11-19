@@ -106,6 +106,7 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
         composable(DiaryRoutes.DIARY) {
             DiaryScreen(
                 entries = entries,
+                onDeleteEntry = { entryId -> diaryViewModel.deleteEntry(entryId) },
                 onAddClick = {
                     diaryViewModel.clearLocation()
                     diaryViewModel.clearTmdbSearch()
@@ -138,10 +139,12 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
 @Composable
 fun DiaryScreen(
     entries: List<DiaryEntry>,
+    onDeleteEntry: (String) -> Unit,
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val showAboutDialog = remember { mutableStateOf(false) }
+    val entryToDelete = remember { mutableStateOf<DiaryEntry?>(null) }
     val uriHandler = LocalUriHandler.current
 
     Scaffold(
@@ -205,12 +208,41 @@ fun DiaryScreen(
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
+                                TextButton(
+                                    onClick = { entryToDelete.value = entry },
+                                    modifier = Modifier.align(Alignment.End)
+                                ) {
+                                    Text("Smazat")
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    entryToDelete.value?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { entryToDelete.value = null },
+            title = { Text("Smazat záznam?") },
+            text = { Text("Opravdu chceš odstranit film „${entry.title}“ z deníku?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteEntry(entry.id)
+                        entryToDelete.value = null
+                    }
+                ) {
+                    Text("Smazat")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { entryToDelete.value = null }) {
+                    Text("Zrušit")
+                }
+            }
+        )
     }
 
     if (showAboutDialog.value) {
@@ -460,6 +492,7 @@ fun DiaryScreenPreview() {
     FilmovyDenikTheme {
         DiaryScreen(
             entries = emptyList(),
+            onDeleteEntry = {},
             onAddClick = {}
         )
     }
