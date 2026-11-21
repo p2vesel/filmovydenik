@@ -2,6 +2,7 @@ package cz.utb.filmovydenik
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -207,6 +208,18 @@ fun DiaryScreen(
                                             formatCoordinate(entry.longitude),
                                         style = MaterialTheme.typography.bodySmall
                                     )
+                                    TextButton(
+                                        onClick = {
+                                            val coordinates = "${entry.latitude},${entry.longitude}"
+                                            val mapsUrl =
+                                                "https://www.google.com/maps/search/?api=1&query=" +
+                                                    Uri.encode(coordinates)
+                                            uriHandler.openUri(mapsUrl)
+                                        },
+                                        modifier = Modifier.align(Alignment.Start)
+                                    ) {
+                                        Text("Otevřít v Mapách")
+                                    }
                                 }
                                 TextButton(
                                     onClick = { entryToDelete.value = entry },
