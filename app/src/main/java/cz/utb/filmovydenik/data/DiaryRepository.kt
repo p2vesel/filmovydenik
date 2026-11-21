@@ -7,5 +7,7 @@ interface DiaryRepository {
 
     suspend fun addEntry(entry: DiaryEntry)
 
+    suspend fun updateEntry(entry: DiaryEntry)
+
     suspend fun deleteEntry(id: String)
 }

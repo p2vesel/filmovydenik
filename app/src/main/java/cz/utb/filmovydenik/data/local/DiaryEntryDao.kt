@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -16,4 +17,7 @@ interface DiaryEntryDao {
 
     @Query("DELETE FROM diary_entries WHERE id = :entryId")
     suspend fun deleteById(entryId: String)
+
+    @Update
+    suspend fun update(entry: DiaryEntryEntity)
 }

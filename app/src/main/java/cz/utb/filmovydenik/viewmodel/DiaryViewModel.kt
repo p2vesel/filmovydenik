@@ -125,6 +125,15 @@ class DiaryViewModel(
         }
     }
 
+    fun updateEntry(entry: DiaryEntry) {
+        val trimmedTitle = entry.title.trim()
+        if (trimmedTitle.isEmpty()) return
+
+        viewModelScope.launch {
+            repository.updateEntry(entry.copy(title = trimmedTitle))
+        }
+    }
+
     fun deleteEntry(entryId: String) {
         viewModelScope.launch {
             repository.deleteEntry(entryId)

@@ -35,6 +35,18 @@ class RoomDiaryRepository(
         )
     }
 
+    override suspend fun updateEntry(entry: DiaryEntry) {
+        diaryEntryDao.update(
+            DiaryEntryEntity(
+                id = entry.id,
+                title = entry.title,
+                watchedOn = entry.watchedOn.toString(),
+                latitude = entry.latitude,
+                longitude = entry.longitude
+            )
+        )
+    }
+
     override suspend fun deleteEntry(id: String) {
         diaryEntryDao.deleteById(id)
     }
