@@ -2,6 +2,7 @@ package cz.utb.filmovydenik
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -207,6 +208,19 @@ fun DiaryScreen(
                                             formatCoordinate(entry.longitude),
                                         style = MaterialTheme.typography.bodySmall
                                     )
+                                    TextButton(
+                                        onClick = {
+                                            uriHandler.openUri(
+                                                createGoogleMapsUrl(
+                                                    entry.latitude,
+                                                    entry.longitude
+                                                )
+                                            )
+                                        },
+                                        modifier = Modifier.align(Alignment.Start)
+                                    ) {
+                                        Text("Otevřít v Mapách")
+                                    }
                                 }
                                 TextButton(
                                     onClick = { entryToDelete.value = entry },
@@ -299,6 +313,7 @@ fun AddEntryScreen(
     val watchedOn = remember { mutableStateOf(LocalDate.now()) }
     val showDatePicker = remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -414,10 +429,23 @@ fun AddEntryScreen(
             when (val state = locationState) {
                 LocationCaptureState.Idle -> Unit
                 LocationCaptureState.Loading -> Text("Zjišťuji aktuální polohu…")
-                is LocationCaptureState.Ready -> Text(
-                    text = "Uloží se poloha: ${formatCoordinate(state.latitude)}, " +
-                        formatCoordinate(state.longitude)
-                )
+                is LocationCaptureState.Ready -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Uloží se poloha: ${formatCoordinate(state.latitude)}, " +
+                            formatCoordinate(state.longitude)
+                    )
+                    TextButton(
+                        onClick = {
+                            uriHandler.openUri(
+                                createGoogleMapsUrl(state.latitude, state.longitude)
+                            )
+                        }
+                    ) {
+                        Text("Otevřít v Mapách")
+                    }
+                }
                 LocationCaptureState.PermissionDenied -> Text(
                     "Přístup k poloze nebyl povolen. Záznam můžeš uložit i bez ní."
                 )
@@ -485,6 +513,11 @@ fun AddEntryScreen(
 
 private fun formatCoordinate(value: Double): String =
     String.format(java.util.Locale.US, "%.5f°", value)
+
+private fun createGoogleMapsUrl(latitude: Double, longitude: Double): String {
+    val coordinates = "$latitude,$longitude"
+    return "https://www.google.com/maps/search/?api=1&query=${Uri.encode(coordinates)}"
+}
 
 @Preview(showBackground = true)
 @Composable

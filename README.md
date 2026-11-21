@@ -7,7 +7,7 @@ Jednoduchá Android aplikace pro evidenci zhlédnutých filmů.
 - Přidání filmu s názvem a datem zhlédnutí.
 - Vyhledání názvu filmu přes TMDB API.
 - Přehled uložených záznamů.
-- Volitelné připojení aktuální polohy k záznamu; souřadnice se zobrazují u filmu.
+- Volitelné připojení aktuální polohy k záznamu; souřadnice se zobrazují u filmu a lze je otevřít v Mapách.
 - Záznamy se ukládají lokálně a zůstanou dostupné i po opětovném spuštění aplikace.
 
 ## Použité technologie
