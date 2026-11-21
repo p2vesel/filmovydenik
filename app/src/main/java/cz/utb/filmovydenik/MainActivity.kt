@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
     val navController = rememberNavController()
+    val entryToEdit = remember { mutableStateOf<DiaryEntry?>(null) }
     val entries = diaryViewModel.entries.collectAsState().value
     val locationState = diaryViewModel.locationState.collectAsState().value
     val tmdbSearchState = diaryViewModel.tmdbSearchState.collectAsState().value
@@ -108,7 +110,14 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
             DiaryScreen(
                 entries = entries,
                 onDeleteEntry = { entryId -> diaryViewModel.deleteEntry(entryId) },
+                onEditEntry = { entry ->
+                    diaryViewModel.clearLocation()
+                    diaryViewModel.clearTmdbSearch()
+                    entryToEdit.value = entry
+                    navController.navigate(DiaryRoutes.ADD_ENTRY)
+                },
                 onAddClick = {
+                    entryToEdit.value = null
                     diaryViewModel.clearLocation()
                     diaryViewModel.clearTmdbSearch()
                     navController.navigate(DiaryRoutes.ADD_ENTRY)
@@ -117,6 +126,7 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
         }
         composable(DiaryRoutes.ADD_ENTRY) {
             AddEntryScreen(
+                entryToEdit = entryToEdit.value,
                 locationState = locationState,
                 tmdbSearchState = tmdbSearchState,
                 onSearchMovies = { query -> diaryViewModel.searchTmdbMovies(query) },
@@ -124,8 +134,14 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
                 onLocationClick = { diaryViewModel.requestCurrentLocation() },
                 onLocationPermissionDenied = { diaryViewModel.locationPermissionDenied() },
                 onBackClick = {
+                    entryToEdit.value = null
                     diaryViewModel.clearLocation()
                     diaryViewModel.clearTmdbSearch()
+                    navController.popBackStack()
+                },
+                onUpdateClick = { updatedEntry ->
+                    diaryViewModel.updateEntry(updatedEntry)
+                    entryToEdit.value = null
                     navController.popBackStack()
                 },
                 onSaveClick = { movieTitle, watchedOn, latitude, longitude ->
@@ -141,6 +157,7 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
 fun DiaryScreen(
     entries: List<DiaryEntry>,
     onDeleteEntry: (String) -> Unit,
+    onEditEntry: (DiaryEntry) -> Unit,
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -222,11 +239,16 @@ fun DiaryScreen(
                                         Text("Otevřít v Mapách")
                                     }
                                 }
-                                TextButton(
-                                    onClick = { entryToDelete.value = entry },
-                                    modifier = Modifier.align(Alignment.End)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
                                 ) {
-                                    Text("Smazat")
+                                    TextButton(onClick = { onEditEntry(entry) }) {
+                                        Text("Upravit")
+                                    }
+                                    TextButton(onClick = { entryToDelete.value = entry }) {
+                                        Text("Smazat")
+                                    }
                                 }
                             }
                         }
@@ -299,6 +321,7 @@ fun DiaryScreen(
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun AddEntryScreen(
+    entryToEdit: DiaryEntry?,
     locationState: LocationCaptureState,
     tmdbSearchState: TmdbSearchState,
     onSearchMovies: (String) -> Unit,
@@ -306,12 +329,17 @@ fun AddEntryScreen(
     onLocationClick: () -> Unit,
     onLocationPermissionDenied: () -> Unit,
     onBackClick: () -> Unit,
+    onUpdateClick: (DiaryEntry) -> Unit,
     onSaveClick: (String, LocalDate, Double?, Double?) -> Unit
 ) {
-    val movieTitle = remember { mutableStateOf("") }
-    val movieSearchQuery = remember { mutableStateOf("") }
-    val watchedOn = remember { mutableStateOf(LocalDate.now()) }
-    val showDatePicker = remember { mutableStateOf(false) }
+    val movieTitle = remember(entryToEdit?.id) {
+        mutableStateOf(entryToEdit?.title.orEmpty())
+    }
+    val movieSearchQuery = remember(entryToEdit?.id) { mutableStateOf("") }
+    val watchedOn = remember(entryToEdit?.id) {
+        mutableStateOf(entryToEdit?.watchedOn ?: LocalDate.now())
+    }
+    val showDatePicker = remember(entryToEdit?.id) { mutableStateOf(false) }
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -360,50 +388,52 @@ fun AddEntryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Nový záznam",
+                text = if (entryToEdit == null) "Nový záznam" else "Upravit záznam",
                 style = MaterialTheme.typography.headlineMedium
             )
-            OutlinedTextField(
-                value = movieSearchQuery.value,
-                onValueChange = { movieSearchQuery.value = it },
-                label = { Text("Hledat film v TMDB") },
-                singleLine = true
-            )
-            Button(
-                onClick = { onSearchMovies(movieSearchQuery.value) },
-                enabled = movieSearchQuery.value.isNotBlank() &&
-                    tmdbSearchState !is TmdbSearchState.Loading
-            ) {
-                Text("Hledat film")
-            }
-            when (val state = tmdbSearchState) {
-                TmdbSearchState.Idle -> Unit
-                TmdbSearchState.Loading -> Text("Hledám filmy…")
-                is TmdbSearchState.Results -> Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+            if (entryToEdit == null) {
+                OutlinedTextField(
+                    value = movieSearchQuery.value,
+                    onValueChange = { movieSearchQuery.value = it },
+                    label = { Text("Hledat film v TMDB") },
+                    singleLine = true
+                )
+                Button(
+                    onClick = { onSearchMovies(movieSearchQuery.value) },
+                    enabled = movieSearchQuery.value.isNotBlank() &&
+                        tmdbSearchState !is TmdbSearchState.Loading
                 ) {
-                    state.movies.forEach { movie ->
-                        TextButton(
-                            onClick = {
-                                movieTitle.value = movie.title
-                                movieSearchQuery.value = ""
-                                onMovieSelected()
+                    Text("Hledat film")
+                }
+                when (val state = tmdbSearchState) {
+                    TmdbSearchState.Idle -> Unit
+                    TmdbSearchState.Loading -> Text("Hledám filmy…")
+                    is TmdbSearchState.Results -> Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        state.movies.forEach { movie ->
+                            TextButton(
+                                onClick = {
+                                    movieTitle.value = movie.title
+                                    movieSearchQuery.value = ""
+                                    onMovieSelected()
+                                }
+                            ) {
+                                Text(
+                                    movie.releaseYear?.let { "${movie.title} ($it)" }
+                                        ?: movie.title
+                                )
                             }
-                        ) {
-                            Text(
-                                movie.releaseYear?.let { "${movie.title} ($it)" }
-                                    ?: movie.title
-                            )
                         }
                     }
+                    TmdbSearchState.Empty -> Text("Žádné filmy jsem nenašel. Zkus jiný název.")
+                    TmdbSearchState.MissingToken -> Text(
+                        "Doplň TMDB_ACCESS_TOKEN do local.properties a synchronizuj Gradle."
+                    )
+                    TmdbSearchState.Failure -> Text(
+                        "Vyhledávání se nezdařilo. Zkontroluj připojení a zkus to znovu."
+                    )
                 }
-                TmdbSearchState.Empty -> Text("Žádné filmy jsem nenašel. Zkus jiný název.")
-                TmdbSearchState.MissingToken -> Text(
-                    "Doplň TMDB_ACCESS_TOKEN do local.properties a synchronizuj Gradle."
-                )
-                TmdbSearchState.Failure -> Text(
-                    "Vyhledávání se nezdařilo. Zkontroluj připojení a zkus to znovu."
-                )
             }
             OutlinedTextField(
                 value = movieTitle.value,
@@ -414,64 +444,81 @@ fun AddEntryScreen(
             Button(onClick = { showDatePicker.value = true }) {
                 Text("Datum zhlédnutí: ${watchedOn.value.format(diaryDateFormatter)}")
             }
-            Button(
-                onClick = requestLocation,
-                enabled = locationState !is LocationCaptureState.Loading
-            ) {
-                Text(
-                    if (locationState is LocationCaptureState.Ready) {
-                        "Načíst polohu znovu"
-                    } else {
-                        "Přidat aktuální polohu"
-                    }
-                )
-            }
-            when (val state = locationState) {
-                LocationCaptureState.Idle -> Unit
-                LocationCaptureState.Loading -> Text("Zjišťuji aktuální polohu…")
-                is LocationCaptureState.Ready -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
+            if (entryToEdit == null) {
+                Button(
+                    onClick = requestLocation,
+                    enabled = locationState !is LocationCaptureState.Loading
                 ) {
                     Text(
-                        text = "Uloží se poloha: ${formatCoordinate(state.latitude)}, " +
-                            formatCoordinate(state.longitude)
-                    )
-                    TextButton(
-                        onClick = {
-                            uriHandler.openUri(
-                                createGoogleMapsUrl(state.latitude, state.longitude)
-                            )
+                        if (locationState is LocationCaptureState.Ready) {
+                            "Načíst polohu znovu"
+                        } else {
+                            "Přidat aktuální polohu"
                         }
-                    ) {
-                        Text("Otevřít v Mapách")
-                    }
+                    )
                 }
-                LocationCaptureState.PermissionDenied -> Text(
-                    "Přístup k poloze nebyl povolen. Záznam můžeš uložit i bez ní."
-                )
-                LocationCaptureState.Unavailable -> Text(
-                    "Poloha není dostupná. Zkus to znovu nebo záznam ulož bez ní."
-                )
-                LocationCaptureState.Error -> Text(
-                    "Polohu se nepodařilo načíst. Zkus to znovu nebo pokračuj bez ní."
+                when (val state = locationState) {
+                    LocationCaptureState.Idle -> Unit
+                    LocationCaptureState.Loading -> Text("Zjišťuji aktuální polohu…")
+                    is LocationCaptureState.Ready -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Uloží se poloha: ${formatCoordinate(state.latitude)}, " +
+                                formatCoordinate(state.longitude)
+                        )
+                        TextButton(
+                            onClick = {
+                                uriHandler.openUri(
+                                    createGoogleMapsUrl(state.latitude, state.longitude)
+                                )
+                            }
+                        ) {
+                            Text("Otevřít v Mapách")
+                        }
+                    }
+                    LocationCaptureState.PermissionDenied -> Text(
+                        "Přístup k poloze nebyl povolen. Záznam můžeš uložit i bez ní."
+                    )
+                    LocationCaptureState.Unavailable -> Text(
+                        "Poloha není dostupná. Zkus to znovu nebo záznam ulož bez ní."
+                    )
+                    LocationCaptureState.Error -> Text(
+                        "Polohu se nepodařilo načíst. Zkus to znovu nebo pokračuj bez ní."
+                    )
+                }
+            } else if (entryToEdit.latitude != null && entryToEdit.longitude != null) {
+                Text(
+                    text = "Uložená poloha zůstane zachována.",
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
             Button(
                 onClick = {
-                    val location = locationState as? LocationCaptureState.Ready
-                    onSaveClick(
-                        movieTitle.value,
-                        watchedOn.value,
-                        location?.latitude,
-                        location?.longitude
-                    )
+                    val editedEntry = entryToEdit
+                    if (editedEntry == null) {
+                        val location = locationState as? LocationCaptureState.Ready
+                        onSaveClick(
+                            movieTitle.value,
+                            watchedOn.value,
+                            location?.latitude,
+                            location?.longitude
+                        )
+                    } else {
+                        onUpdateClick(
+                            editedEntry.copy(
+                                title = movieTitle.value,
+                                watchedOn = watchedOn.value
+                            )
+                        )
+                    }
                 },
                 enabled = movieTitle.value.isNotBlank()
             ) {
-                Text("Uložit záznam")
+                Text(if (entryToEdit == null) "Uložit záznam" else "Uložit změny")
             }
             Button(onClick = onBackClick) {
-                Text("Zpět do deníku")
+                Text(if (entryToEdit == null) "Zpět do deníku" else "Zrušit úpravy")
             }
         }
     }
@@ -526,6 +573,7 @@ fun DiaryScreenPreview() {
         DiaryScreen(
             entries = emptyList(),
             onDeleteEntry = {},
+            onEditEntry = {},
             onAddClick = {}
         )
     }
