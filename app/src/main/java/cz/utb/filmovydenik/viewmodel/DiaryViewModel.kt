@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import cz.utb.filmovydenik.data.DiaryEntry
 import cz.utb.filmovydenik.data.DiaryRepository
 import cz.utb.filmovydenik.data.location.CurrentLocationProvider
+import cz.utb.filmovydenik.data.remote.TmdbMovieDetails
 import cz.utb.filmovydenik.data.remote.TmdbMovie
 import cz.utb.filmovydenik.data.remote.TmdbMovieRepository
 import java.time.LocalDate
@@ -30,6 +31,12 @@ class DiaryViewModel(
     val tmdbSearchState: StateFlow<TmdbSearchState> = _tmdbSearchState.asStateFlow()
 
     private var tmdbSearchJob: Job? = null
+    private val _tmdbMovieDetailsState =
+        MutableStateFlow<TmdbMovieDetailsState>(TmdbMovieDetailsState.Idle)
+    val tmdbMovieDetailsState: StateFlow<TmdbMovieDetailsState> =
+        _tmdbMovieDetailsState.asStateFlow()
+
+    private var tmdbMovieDetailsJob: Job? = null
 
     val entries: StateFlow<List<DiaryEntry>> = repository.observeEntries().stateIn(
         scope = viewModelScope,
@@ -102,6 +109,33 @@ class DiaryViewModel(
         _tmdbSearchState.value = TmdbSearchState.Idle
     }
 
+    fun loadTmdbMovieDetails(movieId: Int) {
+        tmdbMovieDetailsJob?.cancel()
+        if (!tmdbMovieRepository.isConfigured) {
+            _tmdbMovieDetailsState.value = TmdbMovieDetailsState.MissingToken
+            return
+        }
+
+        _tmdbMovieDetailsState.value = TmdbMovieDetailsState.Loading
+        tmdbMovieDetailsJob = viewModelScope.launch {
+            _tmdbMovieDetailsState.value = try {
+                TmdbMovieDetailsState.Loaded(
+                    tmdbMovieRepository.getMovieDetails(movieId)
+                )
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                TmdbMovieDetailsState.Failure
+            }
+        }
+    }
+
+    fun clearTmdbMovieDetails() {
+        tmdbMovieDetailsJob?.cancel()
+        tmdbMovieDetailsJob = null
+        _tmdbMovieDetailsState.value = TmdbMovieDetailsState.Idle
+    }
+
     fun addEntry(
         movieTitle: String,
         watchedOn: LocalDate,
@@ -157,4 +191,12 @@ sealed interface TmdbSearchState {
     data object Empty : TmdbSearchState
     data object MissingToken : TmdbSearchState
     data object Failure : TmdbSearchState
+}
+
+sealed interface TmdbMovieDetailsState {
+    data object Idle : TmdbMovieDetailsState
+    data object Loading : TmdbMovieDetailsState
+    data class Loaded(val movie: TmdbMovieDetails) : TmdbMovieDetailsState
+    data object MissingToken : TmdbMovieDetailsState
+    data object Failure : TmdbMovieDetailsState
 }
