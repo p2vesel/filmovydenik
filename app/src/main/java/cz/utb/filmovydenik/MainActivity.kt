@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +45,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -52,6 +57,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import coil3.compose.AsyncImage
 import cz.utb.filmovydenik.data.DiaryEntry
 import cz.utb.filmovydenik.data.RoomDiaryRepository
 import cz.utb.filmovydenik.data.local.DiaryDatabase
@@ -620,6 +626,19 @@ fun TmdbMovieDetailsScreen(
             TextButton(onClick = onBackClick) {
                 Text("Zpět k výsledkům")
             }
+            details?.let { movieDetails ->
+                movieDetails.backdropPath?.let { backdropPath ->
+                    AsyncImage(
+                        model = tmdbImageUrl(backdropPath, "w780"),
+                        contentDescription = "Pozadí filmu ${movieDetails.title}",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            }
             Text(
                 text = details?.title ?: selectedMovie?.title ?: "Detail filmu",
                 style = MaterialTheme.typography.headlineMedium
@@ -633,6 +652,17 @@ fun TmdbMovieDetailsScreen(
                 TmdbMovieDetailsState.Loading -> Text("Načítám podrobnosti filmu…")
                 is TmdbMovieDetailsState.Loaded -> {
                     val movieDetails = state.movie
+                    movieDetails.posterPath?.let { posterPath ->
+                        AsyncImage(
+                            model = tmdbImageUrl(posterPath, "w500"),
+                            contentDescription = "Plakát filmu ${movieDetails.title}",
+                            modifier = Modifier
+                                .width(148.dp)
+                                .height(220.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                     movieDetails.releaseYear?.let { year ->
                         Text("Rok vydání: $year")
                     }
@@ -667,6 +697,9 @@ fun TmdbMovieDetailsScreen(
         }
     }
 }
+
+private fun tmdbImageUrl(path: String, size: String): String =
+    "https://image.tmdb.org/t/p/$size$path"
 
 private fun formatCoordinate(value: Double): String =
     String.format(java.util.Locale.US, "%.5f°", value)
