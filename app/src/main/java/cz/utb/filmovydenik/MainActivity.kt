@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,11 +56,13 @@ import cz.utb.filmovydenik.data.DiaryEntry
 import cz.utb.filmovydenik.data.RoomDiaryRepository
 import cz.utb.filmovydenik.data.local.DiaryDatabase
 import cz.utb.filmovydenik.data.location.CurrentLocationProvider
+import cz.utb.filmovydenik.data.remote.TmdbMovie
 import cz.utb.filmovydenik.data.remote.TmdbMovieRepository
 import cz.utb.filmovydenik.ui.theme.FilmovyDenikTheme
 import cz.utb.filmovydenik.viewmodel.DiaryViewModel
 import cz.utb.filmovydenik.viewmodel.DiaryViewModelFactory
 import cz.utb.filmovydenik.viewmodel.LocationCaptureState
+import cz.utb.filmovydenik.viewmodel.TmdbMovieDetailsState
 import cz.utb.filmovydenik.viewmodel.TmdbSearchState
 import java.time.Instant
 import java.time.LocalDate
@@ -71,6 +74,7 @@ private val diaryDateFormatter = DateTimeFormatter.ofPattern("d. M. yyyy")
 private object DiaryRoutes {
     const val DIARY = "diary"
     const val ADD_ENTRY = "add_entry"
+    const val MOVIE_DETAILS = "movie_details"
 }
 
 class MainActivity : ComponentActivity() {
@@ -98,9 +102,12 @@ class MainActivity : ComponentActivity() {
 fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
     val navController = rememberNavController()
     val entryToEdit = remember { mutableStateOf<DiaryEntry?>(null) }
+    val selectedTmdbMovie = remember { mutableStateOf<TmdbMovie?>(null) }
+    val selectedMovieTitleForEntry = remember { mutableStateOf<String?>(null) }
     val entries = diaryViewModel.entries.collectAsState().value
     val locationState = diaryViewModel.locationState.collectAsState().value
     val tmdbSearchState = diaryViewModel.tmdbSearchState.collectAsState().value
+    val tmdbMovieDetailsState = diaryViewModel.tmdbMovieDetailsState.collectAsState().value
 
     NavHost(
         navController = navController,
@@ -127,10 +134,16 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
         composable(DiaryRoutes.ADD_ENTRY) {
             AddEntryScreen(
                 entryToEdit = entryToEdit.value,
+                selectedMovieTitle = selectedMovieTitleForEntry.value,
                 locationState = locationState,
                 tmdbSearchState = tmdbSearchState,
                 onSearchMovies = { query -> diaryViewModel.searchTmdbMovies(query) },
-                onMovieSelected = { diaryViewModel.clearTmdbSearch() },
+                onMoviePreview = { movie ->
+                    selectedTmdbMovie.value = movie
+                    diaryViewModel.loadTmdbMovieDetails(movie.id)
+                    navController.navigate(DiaryRoutes.MOVIE_DETAILS)
+                },
+                onMovieTitleApplied = { selectedMovieTitleForEntry.value = null },
                 onLocationClick = { diaryViewModel.requestCurrentLocation() },
                 onLocationPermissionDenied = { diaryViewModel.locationPermissionDenied() },
                 onBackClick = {
@@ -146,6 +159,27 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
                 },
                 onSaveClick = { movieTitle, watchedOn, latitude, longitude ->
                     diaryViewModel.addEntry(movieTitle, watchedOn, latitude, longitude)
+                    navController.popBackStack()
+                }
+            )
+        }
+        composable(DiaryRoutes.MOVIE_DETAILS) {
+            TmdbMovieDetailsScreen(
+                selectedMovie = selectedTmdbMovie.value,
+                state = tmdbMovieDetailsState,
+                onBackClick = {
+                    selectedTmdbMovie.value = null
+                    diaryViewModel.clearTmdbMovieDetails()
+                    navController.popBackStack()
+                },
+                onUseMovie = {
+                    val loadedTitle =
+                        (tmdbMovieDetailsState as? TmdbMovieDetailsState.Loaded)?.movie?.title
+                    selectedMovieTitleForEntry.value =
+                        loadedTitle ?: selectedTmdbMovie.value?.title
+                    selectedTmdbMovie.value = null
+                    diaryViewModel.clearTmdbMovieDetails()
+                    diaryViewModel.clearTmdbSearch()
                     navController.popBackStack()
                 }
             )
@@ -322,10 +356,12 @@ fun DiaryScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 fun AddEntryScreen(
     entryToEdit: DiaryEntry?,
+    selectedMovieTitle: String?,
     locationState: LocationCaptureState,
     tmdbSearchState: TmdbSearchState,
     onSearchMovies: (String) -> Unit,
-    onMovieSelected: () -> Unit,
+    onMoviePreview: (TmdbMovie) -> Unit,
+    onMovieTitleApplied: () -> Unit,
     onLocationClick: () -> Unit,
     onLocationPermissionDenied: () -> Unit,
     onBackClick: () -> Unit,
@@ -352,6 +388,14 @@ fun AddEntryScreen(
             onLocationClick()
         } else {
             onLocationPermissionDenied()
+        }
+    }
+
+    LaunchedEffect(selectedMovieTitle) {
+        selectedMovieTitle?.let { title ->
+            movieTitle.value = title
+            movieSearchQuery.value = ""
+            onMovieTitleApplied()
         }
     }
 
@@ -413,11 +457,7 @@ fun AddEntryScreen(
                     ) {
                         state.movies.forEach { movie ->
                             TextButton(
-                                onClick = {
-                                    movieTitle.value = movie.title
-                                    movieSearchQuery.value = ""
-                                    onMovieSelected()
-                                }
+                                onClick = { onMoviePreview(movie) }
                             ) {
                                 Text(
                                     movie.releaseYear?.let { "${movie.title} ($it)" }
@@ -554,6 +594,76 @@ fun AddEntryScreen(
             }
         ) {
             DatePicker(state = datePickerState)
+        }
+    }
+}
+
+@Composable
+fun TmdbMovieDetailsScreen(
+    selectedMovie: TmdbMovie?,
+    state: TmdbMovieDetailsState,
+    onBackClick: () -> Unit,
+    onUseMovie: () -> Unit
+) {
+    val details = (state as? TmdbMovieDetailsState.Loaded)?.movie
+
+    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            TextButton(onClick = onBackClick) {
+                Text("Zpět k výsledkům")
+            }
+            Text(
+                text = details?.title ?: selectedMovie?.title ?: "Detail filmu",
+                style = MaterialTheme.typography.headlineMedium
+            )
+            Button(onClick = onUseMovie, enabled = selectedMovie != null) {
+                Text("Použít tento film")
+            }
+
+            when (state) {
+                TmdbMovieDetailsState.Idle -> Text("Vyber film z výsledků vyhledávání.")
+                TmdbMovieDetailsState.Loading -> Text("Načítám podrobnosti filmu…")
+                is TmdbMovieDetailsState.Loaded -> {
+                    val movieDetails = state.movie
+                    movieDetails.releaseYear?.let { year ->
+                        Text("Rok vydání: $year")
+                    }
+                    movieDetails.voteAverage?.let { rating ->
+                        Text("Hodnocení TMDB: ${"%.1f".format(rating)} / 10")
+                        Text("Počet hodnocení: ${movieDetails.voteCount}")
+                    } ?: Text("Hodnocení není k dispozici.")
+
+                    Text("Popis", style = MaterialTheme.typography.titleMedium)
+                    Text(movieDetails.overview ?: "Popis není k dispozici.")
+
+                    Text("Obsazení", style = MaterialTheme.typography.titleMedium)
+                    if (movieDetails.cast.isEmpty()) {
+                        Text("Obsazení není k dispozici.")
+                    } else {
+                        movieDetails.cast.forEach { castMember ->
+                            Text(
+                                castMember.character?.let { character ->
+                                    "${castMember.name} jako $character"
+                                } ?: castMember.name
+                            )
+                        }
+                    }
+                }
+                TmdbMovieDetailsState.MissingToken -> Text(
+                    "Doplň TMDB_ACCESS_TOKEN do local.properties a synchronizuj Gradle."
+                )
+                TmdbMovieDetailsState.Failure -> Text(
+                    "Podrobnosti filmu se nepodařilo načíst. Zkus to znovu."
+                )
+            }
         }
     }
 }
