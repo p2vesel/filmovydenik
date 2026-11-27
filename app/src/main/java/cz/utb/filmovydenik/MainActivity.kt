@@ -204,6 +204,11 @@ fun DiaryScreen(
 ) {
     val showAboutDialog = remember { mutableStateOf(false) }
     val entryToDelete = remember { mutableStateOf<DiaryEntry?>(null) }
+    val searchQuery = remember { mutableStateOf("") }
+    val filteredEntries = remember(entries, searchQuery.value) {
+        val query = searchQuery.value.trim()
+        entries.filter { entry -> entry.title.contains(query, ignoreCase = true) }
+    }
     val uriHandler = LocalUriHandler.current
 
     Scaffold(
@@ -239,6 +244,13 @@ fun DiaryScreen(
             if (entries.isEmpty()) {
                 Text(text = "Zatím tu nejsou žádné záznamy.")
             } else {
+                OutlinedTextField(
+                    value = searchQuery.value,
+                    onValueChange = { searchQuery.value = it },
+                    label = { Text("Hledat film v deníku") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -246,7 +258,12 @@ fun DiaryScreen(
                     contentPadding = PaddingValues(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(items = entries, key = { entry -> entry.id }) { entry ->
+                    if (filteredEntries.isEmpty()) {
+                        item {
+                            Text("Žádné záznamy neodpovídají hledání.")
+                        }
+                    }
+                    items(items = filteredEntries, key = { entry -> entry.id }) { entry ->
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
