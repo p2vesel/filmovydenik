@@ -5,3 +5,9 @@ data class TmdbMovie(
     val title: String,
     val releaseYear: String?
 )
+
+data class TmdbMovieSearchPage(
+    val movies: List<TmdbMovie>,
+    val page: Int,
+    val totalPages: Int
+)

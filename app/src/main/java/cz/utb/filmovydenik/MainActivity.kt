@@ -144,6 +144,7 @@ fun FilmovyDenikApp(diaryViewModel: DiaryViewModel) {
                 locationState = locationState,
                 tmdbSearchState = tmdbSearchState,
                 onSearchMovies = { query -> diaryViewModel.searchTmdbMovies(query) },
+                onLoadMoreMovies = { diaryViewModel.loadMoreTmdbMovies() },
                 onMoviePreview = { movie ->
                     selectedTmdbMovie.value = movie
                     diaryViewModel.loadTmdbMovieDetails(movie.id)
@@ -366,6 +367,7 @@ fun AddEntryScreen(
     locationState: LocationCaptureState,
     tmdbSearchState: TmdbSearchState,
     onSearchMovies: (String) -> Unit,
+    onLoadMoreMovies: () -> Unit,
     onMoviePreview: (TmdbMovie) -> Unit,
     onMovieTitleApplied: () -> Unit,
     onLocationClick: () -> Unit,
@@ -468,6 +470,23 @@ fun AddEntryScreen(
                                 Text(
                                     movie.releaseYear?.let { "${movie.title} ($it)" }
                                         ?: movie.title
+                                )
+                            }
+                        }
+                        if (state.loadMoreFailed) {
+                            Text("Další výsledky se nepodařilo načíst.")
+                        }
+                        if (state.currentPage < state.totalPages || state.loadMoreFailed) {
+                            Button(
+                                onClick = onLoadMoreMovies,
+                                enabled = !state.isLoadingMore
+                            ) {
+                                Text(
+                                    when {
+                                        state.isLoadingMore -> "Načítám další výsledky…"
+                                        state.loadMoreFailed -> "Zkusit znovu"
+                                        else -> "Načíst další výsledky"
+                                    }
                                 )
                             }
                         }

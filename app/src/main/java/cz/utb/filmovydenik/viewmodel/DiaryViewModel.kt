@@ -89,16 +89,62 @@ class DiaryViewModel(
         _tmdbSearchState.value = TmdbSearchState.Loading
         tmdbSearchJob = viewModelScope.launch {
             _tmdbSearchState.value = try {
-                val movies = tmdbMovieRepository.searchMovies(searchQuery)
-                if (movies.isEmpty()) {
+                val result = tmdbMovieRepository.searchMovies(searchQuery, page = 1)
+                if (result.movies.isEmpty()) {
                     TmdbSearchState.Empty
                 } else {
-                    TmdbSearchState.Results(movies)
+                    TmdbSearchState.Results(
+                        query = searchQuery,
+                        movies = result.movies,
+                        currentPage = result.page,
+                        totalPages = result.totalPages
+                    )
                 }
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
                 TmdbSearchState.Failure
+            }
+        }
+    }
+
+    fun loadMoreTmdbMovies() {
+        val currentResults = _tmdbSearchState.value as? TmdbSearchState.Results ?: return
+        if (
+            currentResults.isLoadingMore ||
+            currentResults.currentPage >= currentResults.totalPages
+        ) {
+            return
+        }
+
+        val nextPage = currentResults.currentPage + 1
+        tmdbSearchJob?.cancel()
+        _tmdbSearchState.value = currentResults.copy(
+            isLoadingMore = true,
+            loadMoreFailed = false
+        )
+        tmdbSearchJob = viewModelScope.launch {
+            try {
+                val result = tmdbMovieRepository.searchMovies(currentResults.query, nextPage)
+                val latestResults = _tmdbSearchState.value as? TmdbSearchState.Results
+                if (latestResults != null && latestResults.query == currentResults.query) {
+                    _tmdbSearchState.value = latestResults.copy(
+                        movies = (latestResults.movies + result.movies).distinctBy { it.id },
+                        currentPage = result.page,
+                        totalPages = result.totalPages,
+                        isLoadingMore = false
+                    )
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                val latestResults = _tmdbSearchState.value as? TmdbSearchState.Results
+                if (latestResults != null && latestResults.query == currentResults.query) {
+                    _tmdbSearchState.value = latestResults.copy(
+                        isLoadingMore = false,
+                        loadMoreFailed = true
+                    )
+                }
             }
         }
     }
@@ -187,7 +233,14 @@ sealed interface LocationCaptureState {
 sealed interface TmdbSearchState {
     data object Idle : TmdbSearchState
     data object Loading : TmdbSearchState
-    data class Results(val movies: List<TmdbMovie>) : TmdbSearchState
+    data class Results(
+        val query: String,
+        val movies: List<TmdbMovie>,
+        val currentPage: Int,
+        val totalPages: Int,
+        val isLoadingMore: Boolean = false,
+        val loadMoreFailed: Boolean = false
+    ) : TmdbSearchState
     data object Empty : TmdbSearchState
     data object MissingToken : TmdbSearchState
     data object Failure : TmdbSearchState

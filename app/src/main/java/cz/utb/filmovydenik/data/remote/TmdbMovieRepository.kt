@@ -15,37 +15,50 @@ class TmdbMovieRepository(
     val isConfigured: Boolean
         get() = accessToken.isNotBlank()
 
-    suspend fun searchMovies(query: String): List<TmdbMovie> = withContext(Dispatchers.IO) {
-        check(isConfigured) { "TMDB access token is missing" }
+    suspend fun searchMovies(query: String, page: Int): TmdbMovieSearchPage =
+        withContext(Dispatchers.IO) {
+            check(isConfigured) { "TMDB access token is missing" }
 
-        val encodedQuery = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
-        val url = URL(
-            "https://api.themoviedb.org/3/search/movie?query=$encodedQuery&language=cs-CZ"
-        )
-        val response = requestJson(url)
-        val results = response.optJSONArray("results") ?: return@withContext emptyList()
-
-        buildList {
-            for (index in 0 until results.length().coerceAtMost(5)) {
-                val movie = results.optJSONObject(index) ?: continue
-                val title = movie.optString("title").takeIf { it.isNotBlank() } ?: continue
-                val id = movie.optInt("id")
-                if (id == 0) continue
-
-                val releaseYear = movie.optString("release_date")
-                    .takeIf { it.isNotBlank() }
-                    ?.take(4)
-
-                add(
-                    TmdbMovie(
-                        id = id,
-                        title = title,
-                        releaseYear = releaseYear
-                    )
+            val encodedQuery = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
+            val url = URL(
+                "https://api.themoviedb.org/3/search/movie?query=$encodedQuery" +
+                    "&language=cs-CZ&page=$page"
+            )
+            val response = requestJson(url)
+            val results = response.optJSONArray("results")
+                ?: return@withContext TmdbMovieSearchPage(
+                    movies = emptyList(),
+                    page = response.optInt("page", page),
+                    totalPages = response.optInt("total_pages", 1)
                 )
+
+            val movies = buildList {
+                for (index in 0 until results.length()) {
+                    val movie = results.optJSONObject(index) ?: continue
+                    val title = movie.optString("title").takeIf { it.isNotBlank() } ?: continue
+                    val id = movie.optInt("id")
+                    if (id == 0) continue
+
+                    val releaseYear = movie.optString("release_date")
+                        .takeIf { it.isNotBlank() }
+                        ?.take(4)
+
+                    add(
+                        TmdbMovie(
+                            id = id,
+                            title = title,
+                            releaseYear = releaseYear
+                        )
+                    )
+                }
             }
+
+            TmdbMovieSearchPage(
+                movies = movies,
+                page = response.optInt("page", page),
+                totalPages = response.optInt("total_pages", page)
+            )
         }
-    }
 
     suspend fun getMovieDetails(movieId: Int): TmdbMovieDetails = withContext(Dispatchers.IO) {
         check(isConfigured) { "TMDB access token is missing" }
