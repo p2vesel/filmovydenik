@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -244,7 +245,22 @@ fun DiaryScreen(
             }
 
             if (entries.isEmpty()) {
-                Text(text = "Zatím tu nejsou žádné záznamy.")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Deník je zatím prázdný",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "První film přidáš tlačítkem „Přidat film“.",
+                        textAlign = TextAlign.Center
+                    )
+                }
             } else {
                 OutlinedTextField(
                     value = searchQuery.value,
@@ -262,7 +278,26 @@ fun DiaryScreen(
                 ) {
                     if (filteredEntries.isEmpty()) {
                         item {
-                            Text("Žádné záznamy neodpovídají hledání.")
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Žádný záznam jsme nenašli",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Zkus jiný název, nebo hledání vymaž.",
+                                    textAlign = TextAlign.Center
+                                )
+                                TextButton(onClick = { searchQuery.value = "" }) {
+                                    Text("Vymazat hledání")
+                                }
+                            }
                         }
                     }
                     items(items = filteredEntries, key = { entry -> entry.id }) { entry ->
