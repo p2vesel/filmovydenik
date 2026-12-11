@@ -654,15 +654,16 @@ fun TmdbMovieDetailsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(24.dp)
+                .padding(20.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             TextButton(onClick = onBackClick) {
                 Text("Zpět k výsledkům")
             }
-            details?.let { movieDetails ->
+            if (details != null) {
+                val movieDetails = details
                 movieDetails.backdropPath?.let { backdropPath ->
                     AsyncImage(
                         model = tmdbImageUrl(backdropPath, "w780"),
@@ -674,61 +675,95 @@ fun TmdbMovieDetailsScreen(
                         contentScale = ContentScale.Crop
                     )
                 }
-            }
-            Text(
-                text = details?.title ?: selectedMovie?.title ?: "Detail filmu",
-                style = MaterialTheme.typography.headlineMedium
-            )
-            Button(onClick = onUseMovie, enabled = selectedMovie != null) {
-                Text("Použít tento film")
-            }
-
-            when (state) {
-                TmdbMovieDetailsState.Idle -> Text("Vyber film z výsledků vyhledávání.")
-                TmdbMovieDetailsState.Loading -> Text("Načítám podrobnosti filmu…")
-                is TmdbMovieDetailsState.Loaded -> {
-                    val movieDetails = state.movie
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
                     movieDetails.posterPath?.let { posterPath ->
                         AsyncImage(
                             model = tmdbImageUrl(posterPath, "w500"),
                             contentDescription = "Plakát filmu ${movieDetails.title}",
                             modifier = Modifier
-                                .width(148.dp)
-                                .height(220.dp)
+                                .width(112.dp)
+                                .height(168.dp)
                                 .clip(RoundedCornerShape(12.dp)),
                             contentScale = ContentScale.Crop
                         )
                     }
-                    movieDetails.releaseYear?.let { year ->
-                        Text("Rok vydání: $year")
-                    }
-                    movieDetails.voteAverage?.let { rating ->
-                        Text("Hodnocení TMDB: ${"%.1f".format(rating)} / 10")
-                        Text("Počet hodnocení: ${movieDetails.voteCount}")
-                    } ?: Text("Hodnocení není k dispozici.")
-
-                    Text("Popis", style = MaterialTheme.typography.titleMedium)
-                    Text(movieDetails.overview ?: "Popis není k dispozici.")
-
-                    Text("Obsazení", style = MaterialTheme.typography.titleMedium)
-                    if (movieDetails.cast.isEmpty()) {
-                        Text("Obsazení není k dispozici.")
-                    } else {
-                        movieDetails.cast.forEach { castMember ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = movieDetails.title,
+                            style = MaterialTheme.typography.headlineSmall
+                        )
+                        movieDetails.releaseYear?.let { year ->
+                            Text("Rok vydání: $year")
+                        }
+                        movieDetails.voteAverage?.let { rating ->
+                            Text("Hodnocení TMDB: ${"%.1f".format(rating)} / 10")
                             Text(
-                                castMember.character?.let { character ->
-                                    "${castMember.name} jako $character"
-                                } ?: castMember.name
+                                "Počet hodnocení: ${movieDetails.voteCount}",
+                                style = MaterialTheme.typography.bodySmall
                             )
+                        } ?: Text("Hodnocení není k dispozici.")
+                        Button(onClick = onUseMovie, enabled = selectedMovie != null) {
+                            Text("Použít tento film")
                         }
                     }
                 }
-                TmdbMovieDetailsState.MissingToken -> Text(
-                    "Doplň TMDB_ACCESS_TOKEN do local.properties a synchronizuj Gradle."
+
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Popis", style = MaterialTheme.typography.titleMedium)
+                        Text(movieDetails.overview ?: "Popis není k dispozici.")
+                    }
+                }
+
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Obsazení", style = MaterialTheme.typography.titleMedium)
+                        if (movieDetails.cast.isEmpty()) {
+                            Text("Obsazení není k dispozici.")
+                        } else {
+                            movieDetails.cast.forEach { castMember ->
+                                Text(
+                                    castMember.character?.let { character ->
+                                        "${castMember.name} jako $character"
+                                    } ?: castMember.name
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = selectedMovie?.title ?: "Detail filmu",
+                    style = MaterialTheme.typography.headlineMedium
                 )
-                TmdbMovieDetailsState.Failure -> Text(
-                    "Podrobnosti filmu se nepodařilo načíst. Zkus to znovu."
-                )
+                Button(onClick = onUseMovie, enabled = selectedMovie != null) {
+                    Text("Použít tento film")
+                }
+
+                when (state) {
+                    TmdbMovieDetailsState.Idle -> Text("Vyber film z výsledků vyhledávání.")
+                    TmdbMovieDetailsState.Loading -> Text("Načítám podrobnosti filmu…")
+                    is TmdbMovieDetailsState.Loaded -> Unit
+                    TmdbMovieDetailsState.MissingToken -> Text(
+                        "Doplň TMDB_ACCESS_TOKEN do local.properties a synchronizuj Gradle."
+                    )
+                    TmdbMovieDetailsState.Failure -> Text(
+                        "Podrobnosti filmu se nepodařilo načíst. Zkus to znovu."
+                    )
+                }
             }
         }
     }
