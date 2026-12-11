@@ -453,7 +453,7 @@ fun AddEntryScreen(
                 .padding(innerPadding)
                 .padding(24.dp)
                 .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
@@ -465,7 +465,8 @@ fun AddEntryScreen(
                     value = movieSearchQuery.value,
                     onValueChange = { movieSearchQuery.value = it },
                     label = { Text("Hledat film v TMDB") },
-                    singleLine = true
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Button(
                     onClick = { onSearchMovies(movieSearchQuery.value) },
@@ -478,6 +479,7 @@ fun AddEntryScreen(
                     TmdbSearchState.Idle -> Unit
                     TmdbSearchState.Loading -> Text("Hledám filmy…")
                     is TmdbSearchState.Results -> Column(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         state.movies.forEach { movie ->
@@ -521,7 +523,8 @@ fun AddEntryScreen(
                 value = movieTitle.value,
                 onValueChange = { movieTitle.value = it },
                 label = { Text("Název filmu") },
-                singleLine = true
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
             Button(onClick = { showDatePicker.value = true }) {
                 Text("Datum zhlédnutí: ${watchedOn.value.format(diaryDateFormatter)}")
