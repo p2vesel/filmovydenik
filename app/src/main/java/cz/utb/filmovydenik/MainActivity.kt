@@ -33,6 +33,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -468,8 +469,9 @@ fun AddEntryScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Button(
+                OutlinedButton(
                     onClick = { onSearchMovies(movieSearchQuery.value) },
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = movieSearchQuery.value.isNotBlank() &&
                         tmdbSearchState !is TmdbSearchState.Loading
                 ) {
@@ -496,8 +498,9 @@ fun AddEntryScreen(
                             Text("Další výsledky se nepodařilo načíst.")
                         }
                         if (state.currentPage < state.totalPages || state.loadMoreFailed) {
-                            Button(
+                            OutlinedButton(
                                 onClick = onLoadMoreMovies,
+                                modifier = Modifier.fillMaxWidth(),
                                 enabled = !state.isLoadingMore
                             ) {
                                 Text(
@@ -526,12 +529,16 @@ fun AddEntryScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Button(onClick = { showDatePicker.value = true }) {
+            OutlinedButton(
+                onClick = { showDatePicker.value = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text("Datum zhlédnutí: ${watchedOn.value.format(diaryDateFormatter)}")
             }
             if (entryToEdit == null) {
-                Button(
+                OutlinedButton(
                     onClick = requestLocation,
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = locationState !is LocationCaptureState.Loading
                 ) {
                     Text(
@@ -598,11 +605,15 @@ fun AddEntryScreen(
                         )
                     }
                 },
+                modifier = Modifier.fillMaxWidth(),
                 enabled = movieTitle.value.isNotBlank()
             ) {
                 Text(if (entryToEdit == null) "Uložit záznam" else "Uložit změny")
             }
-            Button(onClick = onBackClick) {
+            TextButton(
+                onClick = onBackClick,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text(if (entryToEdit == null) "Zpět do deníku" else "Zrušit úpravy")
             }
         }
